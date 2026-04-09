@@ -5,8 +5,8 @@
 
 **Vritra** consists of two major components:
 
-- **A. Database Construction**: construct gene-specific protein sequence database for the target gene
-- **B. Sequencing Data Analysis**: detect the target gene in metagenomic or metatranscriptomic data and assign reads at species level (get reads count and RPKM tables for the target gene)
+- **A. Database Construction**: construct a gene-specific protein sequence database for the target gene
+- **B. Sequencing Data Analysis**: detect the target gene in metagenomic or metatranscriptomic data and assign reads at the species level (get read![alt](url) count and RPKM tables for the target gene)
 
 ---
 
@@ -149,7 +149,7 @@ Construct a **core UniRef90-based database** for a target gene, which you are in
 This script includes:
 
 1. `pre_construct`
-2. `annotated_seqs`
+2. `annotated_seqs` (recommanded for genes with known annotation)
 
 ---
 
@@ -165,13 +165,21 @@ This step prepares required resources before database construction:
 ---
 
 ### ▶️ Example Command
+Suppose you download the NCBI blast tool to **Dir_Path/Blast**; download the UniRef90 full database to **Dir_Path/UniRef90_db**.  
+After set up the Blast, the path to bin folder of blast (if you use the default version 2.16.0) should be **Dir_Path/Blast/ncbi-blast-2.16.0+/bin**.
+Suppose you record all log information in **Dir_Path/test.log**
 
 ```bash
+blast_folder="Dir_Path/Blast"
+uniref90_folder="Dir_Path/UniRef90_db"
+log_path="Dir_Path/test.log"
+
 python Dir_Path/Vritra/construct_database.py \
     pre_construct \
-    --blast-download-folder Dir_Path/Blast \
-    --uniref90-download-folder XXX/UniRef90_db \
-    --blast-version 2.16.0
+    --blast-download-folder ${blast_folder} \
+    --uniref90-download-folder ${uniref90_folder} \
+    --blast-version 2.16.0 \
+    -L ${log_path}
 ```
 
 ---
@@ -188,7 +196,7 @@ python Dir_Path/Vritra/construct_database.py \
 ---
 
 > 💡 **Tip**
-> XXX
+> The example command above is all you need for this step. Blast and UniRef90 database will be set up by that command.
 
 ---
 
@@ -203,7 +211,7 @@ Use this module when:
   - UniProt
   - InterPro
 
-👉 This is recommended for **most well-studied genes**
+👉 This is recommended for **common well-studied genes**
 
 ---
 
@@ -216,8 +224,8 @@ Use this module when:
 ### 🧬 Method Overview
 
 1. Search seed sequence → initial dataset  
-2. Retrieve annotated sequences (**pre-labeled**)  
-3. Apply **LPA**:
+2. Retrieve annotated sequences (**pre-labeled**) → used as true positive set  
+3. Apply **LPA** of **pre-labeled** sequences in the initial dataset :
    - Generate **core UniRef90s**
    - Define **decoy dataset**
 
@@ -242,21 +250,56 @@ You need:
   OR
   - Curated UniProt representative sequence
 
+### Preparation of seed sequence
+If you do not have an experimentally validated sequence, the easiest way is to download one from the UniProt curated database.  
+https://www.uniprot.org/
+Here we take the gene **frc** as an example. You can just download the sequence to a target folder (e.g., Dir_Path/target_gene/frc/), see below:
+
+
+## 3.2.2 Annotated (pre-labeled) sequence database 
+Here we recommend the UniRef database from the UniProt website, which is one of the most complete sequence databases.  
+
+### 📌 Description
+- A or two sets of **pre-labeled sequence** in `.fasta` format
+- Ideally:
+  - UniRef90 annotated sequence set    
+  plus (optional but recommended)
+  - UniProtKB annotated sequence set
+
+### Preparation of pre-labeled sequence  
+We can search the gene/protein name of target gene in the UniRef/UniProtKB database from UniProt website as below (take *frc* as example):  
+▶️UniRef
+<img width="2000" height="341" alt="2_uniref_annotated" src="https://github.com/user-attachments/assets/7427adb4-fc3f-4f59-abb6-e8ae50fb4f4a" /> 
+
+▶️UniProtKB
+<img width="2000" height="609" alt="3_uniprotkb_annotated" src="https://github.com/user-attachments/assets/ee423cc4-0082-4900-b869-7278ac2dc150" />
+
+Then you can simply download these two sequence sets to the target folder **Dir_Path/target_gene/frc/** to get:
+**Dir_Path/target_gene/frc/frc_uniref_annotated.fasta**
+**Dir_Path/target_gene/frc/frc_uniprotkb_annotated.fasta**
+
 ---
 
 ### ▶️ Example Command
 
 ```bash
+gene="frc"
+seed_path="Dir_Path/target_gene/frc/frc_seed.fas"
+output_dir="Dir_Path/target_gene/frc"
+blast_bin_path="Dir_Path/Blast/ncbi-blast-2.16.0+/bin"
+uniref90_db="/gpfs/data/lilab/home/zhoub03/software/UniRef_2506/uniref90.fasta"
+annotated_uniref="Dir_Path/target_gene/frc/frc_uniref_annotated.fasta"
+annotated_uniprotkb="Dir_Path/target_gene/frc/frc_uniprotkb_annotated.fasta"
+log_path="Dir_Path/test.log"
+
 python Dir_Path/Vritra/construct_database.py \
     annotated_seqs \
     -g ${gene} \
     -s ${seed_path} \
-    -t prot \
-    -o ${parent_folder}/${gene}_2507 \
-    -b /path/to/blast/bin \
-    -d uniprot \
+    -o ${output_dir} \
+    -b ${blast_bin_path} \
     -u ${uniref90_db} \
-    -l ${parent_folder}/${gene}_uniref_annotated.fasta \
+    --annotated-uniref-path ${parent_folder}/${gene}_uniref_annotated.fasta \
     --annotated-uniprotkb-path ${parent_folder}/${gene}_uniprotkb_annotated.fasta \
     -L ${parent_folder}/${gene}_2507/${gene}_construct_database_${date}.log
 ```
@@ -269,13 +312,28 @@ python Dir_Path/Vritra/construct_database.py \
 |----------|------------|
 | `-g` | Gene name |
 | `-s` | Seed sequence path |
-| `-t` | Sequence type (e.g., `prot`) |
 | `-o` | Output directory |
-| `-b` | BLAST executable path |
-| `-u` | UniRef90 database |
-| `-l` | Annotated UniRef sequences |
-| `--annotated-uniprotkb-path` | UniProtKB annotation file |
-| `-L` | Log file |
+| `-b` | BLAST bin path |
+| `-u` | UniRef90 database built in "pre_construct" |
+| `--annotated-uniref-path` | Pre-labeled seq from UniRef |
+| `--annotated-uniprotkb-path` | Pre-labeled seq from UniProtKB |
+| `-L` | Log file path |
+
+---
+
+Expected output structure:
+
+```
+Dir_Path/target_gene/
+└── frc/
+    ├── 1_blast_initial_set
+    ├── 2_dataset_construction_uniprotkb_intermediate
+    ├── 2_dataset_construction_by_annotated_seqs_uniprotkb
+    └── 2_dataset_construction_by_annotated_seqs
+    
+```
+
+The files used for the next step are stored in the folder **Dir_Path/target_gene/frc/2_dataset_construction_by_annotated_seqs**.
 
 ---
 
@@ -285,3 +343,96 @@ python Dir_Path/Vritra/construct_database.py \
 ---
 
 ***
+
+# 4. refine_core_UniRef90s.py (optional)
+
+---
+
+## 🎯 Purpose
+
+Refine the **core UniRef90-based database** from **Section 3. construct_database.py** by the user's domain knowledge.
+
+---
+
+## 🧱 Modules
+
+This script includes:
+
+1. `refine`
+
+---
+
+## 4.1 refine
+
+### 📌 Description
+Since the current protein nomenclature is inconsistent and lacks standardization,  
+in this step, users can manually curated the protein names from last step to select or exclude protein names.  
+
+### Preparation of revised file of protein names
+Suppose you work on the example gene **frc** above, for which the folder is **Dir_Path/target_gene/frc/**
+You should find the summary of sequence number of each protein name in the file under this path:  
+**Dir_Path/target_gene/frc/2_dataset_construction_by_annotated_seqs/frc_pre_labeled_and_new_labeled_func_summary.txt**  
+Then, you can set up **two new file under the same folder**, e.g.:  
+1. For protein names you are very confident that **all sequences with that name should be included**,  
+you can put the rows containing those protein names in the new file below:  
+**Dir_Path/target_gene/frc/2_dataset_construction_by_annotated_seqs/frc_expand.txt**   
+
+2. For protein names you are **not ** sure whether all sequences with that name should be included,  
+but you **do not** think all of them should be excluded, you can put the rows containing those protein names in the new file below:  
+**Dir_Path/target_gene/frc/2_dataset_construction_by_annotated_seqs/frc_identified.txt**  
+
+3. For protein names that **should definitely be excluded**, **do not** put the rows containing those names in those two files.  
+
+---
+
+### ▶️ Example Command
+
+Suppose you record all log information in **Dir_Path/test.log**
+
+```bash
+gene="frc"
+gene_dir="Dir_Path/target_gene/frc"
+log_path="Dir_Path/test.log"
+
+python Dir_Path/Vritra/refine_core_UniRef90s.py \
+    refine \
+    -g ${gene} \
+    -c ${gene_dir}/dataset_construction_by_annotated_seqs \
+    -o ${gene_dir}/dataset_construction_refined \
+    -e ${gene_dir}/dataset_construction_by_annotated_seqs/${gene_name}_expand.txt \
+    -i ${gene_dir}/dataset_construction_by_annotated_seqs/${gene_name}_identified.txt \
+    -L ${log_path}
+```
+
+---
+
+### ⚙️ Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `-g` | Gene name |
+| `-c` | Directory of the dataset generated in the previous step |
+| `-o` | Output directory for refined results in this step |
+| `-e` | Rows of protein names to be confidently included |
+| `-i` | Rows of protein names with uncertain inclusion status |
+| `-L` | Log file path |
+---
+
+> 💡 **Tip**
+> For protein names that **should definitely be excluded**, **do not** put the rows containing those names in those two files.  
+
+Expected output structure:
+
+```
+Dir_Path/target_gene/
+└── frc/
+    ├── 1_blast_initial_set
+    ├── 2_dataset_construction_uniprotkb_intermediate
+    ├── 2_dataset_construction_by_annotated_seqs_uniprotkb
+    └── 2_dataset_construction_by_annotated_seqs
+    └── 3_dataset_construction_refined
+```
+
+The files used for the next step are stored in the folder **Dir_Path/target_gene/frc/3_dataset_construction_refined**.
+
+---
