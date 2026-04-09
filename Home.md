@@ -5,8 +5,8 @@
 
 **Vritra** consists of two major components:
 
-- **A. Database Construction**
-- **B. Sequencing Data Analysis**
+- **A. Database Construction**: construct gene-specific protein sequence database for the target gene
+- **B. Sequencing Data Analysis**: detect the target gene in metagenomic or metatranscriptomic data and assign reads at species level (get reads count and RPKM tables for the target gene)
 
 ---
 
@@ -22,12 +22,12 @@ The database construction includes three main steps:
 
 ### **Step 2 — Core Dataset Identification**
 - Retrieve annotated protein sequences from:
-  - UniProt
+  - UniProt (recommanded)
   - InterPro  
 - These are treated as **pre-labeled sequences**
 - Apply **Label Propagation Algorithm (LPA)**:
-  - Expand pre-labeled sequences → **core UniRef90s**
-  - Remaining sequences → **decoy dataset**
+  - Expand pre-labeled sequences in **initial raw dataset**  → **core UniRef90s**
+  - Remaining sequences in **initial raw dataset** → **decoy dataset**
 
 ---
 
@@ -66,7 +66,7 @@ Vritra includes four core scripts:
 | Script | Function |
 |------|--------|
 | `construct_database.py` | Step 1 & 2: initial dataset + LPA |
-| `refine_core_UniRef90s.py` | *(Optional)* manual refinement |
+| `refine_core_UniRef90s.py` | manual refinement by user |
 | `recluster_species_UniRef.py` | Step 3: UniRef100-level clustering |
 | `summarize_contribution.py` | Sequencing data analysis |
 
@@ -113,7 +113,7 @@ Tested on **Python 3.6.5**
 
 ### 📁 Setup
 
-Download all files and place them under a directory:
+Download all files and place them under a directory (suppose **Dir_Path/Vritra**):
 
 ```
 Dir_Path/Vritra/
@@ -134,14 +134,13 @@ Dir_Path/
 
 ***
 
-
 # 3. construct_database.py
 
 ---
 
 ## 🎯 Purpose
 
-Construct a **core UniRef90-based database** for a target gene.
+Construct a **core UniRef90-based database** for a target gene, which you are interested in.
 
 ---
 
@@ -151,7 +150,6 @@ This script includes:
 
 1. `pre_construct`
 2. `annotated_seqs`
-3. *(future module placeholder)*
 
 ---
 
@@ -171,9 +169,9 @@ This step prepares required resources before database construction:
 ```bash
 python Dir_Path/Vritra/construct_database.py \
     pre_construct \
-    -m fastq_preprocess \
-    -i {Data_path}/subject1 \
-    -o {Result_all}/all_subject_results
+    --blast-download-folder Dir_Path/Blast \
+    --uniref90-download-folder XXX/UniRef90_db \
+    --blast-version 2.16.0
 ```
 
 ---
@@ -182,18 +180,19 @@ python Dir_Path/Vritra/construct_database.py \
 
 | Parameter | Description |
 |----------|------------|
-| `-m fastq_preprocess` | Specify working mode |
-| `-i` | Input directory (per subject) |
-| `-o` | Output directory |
+| `pre_construct` | Specify working mode |
+| `--blast-download-folder` | Blast tool downloaded directory |
+| `--uniref90-download-folder` | UniRef90_DB downloaded directory |
+| `--blast-version` | Specified blast version, default: 2.16.0 |
 
 ---
 
 > 💡 **Tip**
-> Organize input FASTQ files per subject for longitudinal data analysis.
+> XXX
 
 ---
 
-## 3.2 annotated_seqs (Recommended)
+## 3.2 annotated_seqs 
 
 ---
 
