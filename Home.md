@@ -6,7 +6,7 @@
 **Vritra** consists of two major components:
 
 - **A. Database Construction**: construct a gene-specific protein sequence database for the target gene
-- **B. Sequencing Data Analysis**: detect the target gene in metagenomic or metatranscriptomic data and assign reads at the species level (get read![alt](url) count and RPKM tables for the target gene)
+- **B. Sequencing Data Analysis**: detect the target gene in metagenomic or metatranscriptomic data and assign reads at the species level (get read count and RPKM tables for the target gene)
 
 ---
 
@@ -214,10 +214,6 @@ Use this module when:
 👉 This is recommended for **common well-studied genes**
 
 ---
-
-### ⚠️ Important
-
-> If you run `annotated_seqs`, you **DO NOT need** to run module 3.3
 
 ---
 
@@ -434,5 +430,375 @@ Dir_Path/target_gene/
 ```
 
 The files used for the next step are stored in the folder **Dir_Path/target_gene/frc/3_dataset_construction_refined**.
+
+---
+
+# 5. recluster_species_UniRef.py
+
+---
+
+## 🎯 Purpose
+
+Perform **species-level refinement** on the *core UniRef90* set.
+
+### 🔬 Key Steps
+
+1. Expand **core UniRef90 → UniRef100**
+2. Recluster sequences based on:
+   - Taxonomy
+   - Sequence similarity
+3. Select representative sequences using:
+   - **Centroid method** OR
+   - **Affinity propagation**
+
+📌 **Output:**
+- Final **representative UniRef100 database**
+
+---
+
+## 🧱 Modules
+
+| Module | Description |
+|--------|------------|
+| `uniref90_to_100` | Expand UniRef90 to UniRef100 |
+| `re_cluster` | Reclustering and representative selection |
+
+---
+
+## 5.1 uniref90_to_100
+
+---
+
+### 📌 Description
+
+Since **UniRef90 is a clustered subset of UniRef100**, we expand core UniRef90 entries to their corresponding UniRef100 clusters for higher resolution.
+
+---
+
+### ▶️ Example Command
+
+```bash
+gene="frc"
+gene_dir="Dir_Path/target_gene/frc"
+log_path="Dir_Path/test.log"
+
+python Dir_Path/Vritra/recluster_species_UniRef.py uniref90_to_100 \
+    -g ${gene} \
+    -c ${gene_dir}/3_dataset_construction_refined/${gene}_refined_core_UniRef90_raw.fas \
+    -o ${gene_dir}/3_dataset_construction_refined \
+    -L ${log_path}
+```
+
+---
+
+### ⚙️ Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `-g` | Gene name |
+| `-c` | Core UniRef90 from previous step |
+| `-o` | Output directory |
+| `-L` | Log file |
+
+---
+
+> 💡 **Tip**
+> Output is stored in the same folder as Step 3 (`3_dataset_construction_refined`) for continuity.
+
+---
+
+> ⚠️ **Important**
+> Ensure the input UniRef90 file is the **refined version**, not the raw initial dataset.
+
+---
+
+## 5.2 re_cluster
+
+---
+
+### 📌 Description
+
+Recluster expanded UniRef100 sequences to:
+
+- Reduce redundancy  
+- Generate **representative sequences** for downstream analysis  
+
+---
+
+### ▶️ Example Command
+
+```bash
+gene="frc"
+gene_dir="Dir_Path/target_gene/frc"
+blast_bin_path="Dir_Path/Blast/ncbi-blast-2.16.0+/bin"
+log_path="Dir_Path/test.log"
+
+python Dir_Path/Vritra/recluster_species_UniRef.py re_cluster \
+    -g ${gene} \
+    -o ${gene_dir}/4_finalized_database \
+    -b ${blast_bin_path} \
+    -t ${gene_dir}/3_dataset_construction_refined/${gene}_core_uniref90_100_taxon_ranks.csv \
+    -f ${gene_dir}/3_dataset_construction_refined/${gene}_core_uniref100.fas \
+    -n ${gene_dir}/4_recluster_intermediate \
+    -L ${log_path}
+```
+
+---
+
+### ⚙️ Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `-g` | Gene name |
+| `-o` | Output directory |
+| `-b` | BLAST binary path |
+| `-t` | Taxonomy rank file |
+| `-f` | Expanded UniRef100 sequences |
+| `-n` | Intermediate file directory |
+| `-L` | Log file |
+
+---
+
+### 📁 Output Structure
+
+```
+Dir_Path/target_gene/
+└── frc/
+    ├── 1_blast_initial_set
+    ├── 2_dataset_construction_uniprotkb_intermediate
+    ├── 2_dataset_construction_by_annotated_seqs_uniprotkb
+    ├── 2_dataset_construction_by_annotated_seqs
+    ├── 3_dataset_construction_refined
+    ├── 4_recluster_intermediate
+    └── 4_finalized_database
+```
+
+---
+
+> ⚠️ **Important**
+> Folder `4_recluster_intermediate` may be large — consider cleaning it after completion.
+
+---
+
+***
+
+
+# 6. summarize_contribution.py
+
+---
+
+## 🎯 Purpose
+
+Final stage of Vritra:
+
+- Align sequencing reads to the database
+- Generate **species-resolved abundance profiles**
+
+📌 **Outputs include:**
+- Read counts  
+- RPKM values  
+
+---
+
+## 🧱 Modules
+
+| Module | Description |
+|--------|------------|
+| `build_diamond_db` | Build DIAMOND database |
+| `align` | Align reads |
+| `summarize` | Generate abundance tables |
+
+---
+
+## 6.1 build_diamond_db
+
+---
+
+### 📌 Description
+
+Construct a **DIAMOND-compatible database** using:
+
+- Representative UniRef100 sequences
+- Decoy UniRef90 sequences
+
+---
+
+### ▶️ Example Command
+
+```bash
+gene="frc"
+gene_dir="Dir_Path/target_gene/frc"
+log_path="Dir_Path/test.log"
+
+python Dir_Path/Vritra/summarize_contribution.py build_diamond_db \
+    -g ${gene} \
+    -o ${gene_dir}/4_finalized_database \
+    -c ${gene_dir}/4_finalized_database/${gene}_core_representative_UniRef100.fas \
+    -s ${gene_dir}/3_dataset_construction_refined/${gene}_sponge_UniRef90.fas \
+    --uniprotkb-dir ${gene_dir}/2_dataset_construction_by_annotated_seqs_uniprotkb \
+    -L ${log_path}
+```
+
+---
+
+### ⚙️ Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `-g` | Gene name |
+| `-o` | Output directory |
+| `-c` | Representative UniRef100 |
+| `-s` | Decoy UniRef90 |
+| `--uniprotkb-dir` | UniProtKB directory |
+| `-L` | Log file |
+
+---
+
+> 💡 **Tip**
+> Final `.dmnd` database will be stored in `4_finalized_database`.
+
+---
+
+## 6.2 align
+
+---
+
+### 📌 Description
+
+Align sequencing reads to the DIAMOND database.
+
+---
+
+### 🧩 Input File Format
+
+CSV file linking sample IDs to FASTQ files:
+
+**Single-end:**
+```
+sample_1,/path/sample1.fq
+```
+
+**Paired-end:**
+```
+sample_1,/path/sample1_R1.fq:/path/sample1_R2.fq
+```
+
+---
+
+### ▶️ Example Command
+
+```bash
+gene="frc"
+sample_fq_record_path="Dir_Path/sample_fq.csv"
+db_path="Dir_Path/target_gene/${gene}/4_finalized_database/${gene}_finalized_database_with_sponge.dmnd"
+diamond_output_dir="Dir_Path/diamond_report/${gene}"
+log_path="Dir_Path/test.log"
+
+python Dir_Path/Vritra/summarize_contribution.py align \
+    -g ${gene} \
+    --sample-fastq ${sample_fq_record_path} \
+    -d ${db_path} \
+    -o ${diamond_output_dir} \
+    -L ${log_path}
+```
+
+---
+
+### ⚙️ Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `-g` | Gene name |
+| `--sample-fastq` | Sample-to-FASTQ mapping CSV |
+| `-d` | DIAMOND database |
+| `-o` | Output directory |
+| `-L` | Log file |
+
+---
+
+> ⚠️ **Common Pitfall**
+> FASTQ paths must be **absolute paths**.
+
+---
+
+## 6.3 summarize
+
+---
+
+### 📌 Description
+
+Convert DIAMOND outputs into:
+
+- Species-level abundance tables
+- Read counts + RPKM
+
+---
+
+### 🧩 Input File Format
+
+**Diamond mapping file:**
+
+Single-end:
+```
+sample_1,/path/sample.output
+```
+
+Paired-end:
+```
+sample_1,/path/sample_R1.output:/path/sample_R2.output
+```
+
+---
+
+### ▶️ Example Command
+
+```bash
+gene="frc"
+read_count_filename="test1_read_count.tsv"
+sample_fq_record_path="Dir_Path/sample_fq.csv"
+sample_diamond_record_path="Dir_Path/diamond_report/${gene}/sample_diamond.csv"
+taxonomy_mapping_file="Dir_Path/target_gene/${gene}/4_finalized_database/${gene}_finalized_correspondence.csv"
+output_folder="Dir_Path/vritra_result/${gene}"
+log_path="Dir_Path/test.log"
+
+python Dir_Path/Vritra/summarize_contribution.py summarize \
+    -g ${gene} \
+    --read-count ${read_count_filename} \
+    --sample-fastq ${sample_fq_record_path} \
+    --sample-diamond ${sample_diamond_record_path} \
+    --tax-mapping ${taxonomy_mapping_file} \
+    -o ${output_folder} \
+    -L ${log_path}
+```
+
+---
+
+### ⚙️ Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `-g` | Gene name |
+| `--read-count` | Output filename for read counts |
+| `--sample-fastq` | FASTQ mapping CSV |
+| `--sample-diamond` | DIAMOND mapping CSV |
+| `--tax-mapping` | Sequence-to-taxonomy mapping |
+| `-o` | Output directory |
+| `-L` | Log file |
+
+---
+
+> 💡 **Tip**
+> RPKM is automatically computed — no additional input required.
+
+---
+
+***
+
+
+## 📬 Support & Contact
+
+For questions, bug reports, or collaborations:
+
+📧 **boyanzhou1992@gmail.com**
 
 ---
